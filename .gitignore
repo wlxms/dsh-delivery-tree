@@ -1,0 +1,5 @@
+node_modules/
+# 组件验收台按需生成（node test/harness/build.mjs）
+test/harness/libs.js
+*.log
+

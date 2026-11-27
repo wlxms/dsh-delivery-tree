@@ -1,0 +1,49 @@
+{
+  "name": "dsh-delivery-tree",
+  "version": "0.1.0",
+  "description": "DSH 收尾交付面板的目录树形态：把「已编辑 N 个文件」的平铺列表换成可展开的目录树（单链压缩 / 目录聚合 / 小目录默认展开 / 8 行预算 / 键盘与 ARIA），保留交付卡片的 60px 卡片形态并加互指标记；纯 Client 半，复用内置 ui-deliverables 的凭据化路由与 turn data，不新增 Host 协议。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.2.0"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "files": [
+    "lib/**/*.js",
+    "test/run.mjs",
+    "cordis.patch.yml",
+    "dsh.plugin.json",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "deliverables",
+    "file-tree"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs"
+  }
+}

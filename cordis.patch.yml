@@ -1,0 +1,22 @@
+# dsh-delivery-tree bundle patch: inserts the client-only row into the web
+# profile roster. Applied as a profile bundle layer (the `dsh.bundle.patch`
+# manifest field) over dsh-base.
+#
+# The row is a bare plugin by package name: the node half (exports ".") does
+# nothing — this plugin is pure browser UI. The `dsh.client` declaration in
+# package.json makes the browser half (exports "./client", served at
+# /plugins/dsh-delivery-tree/client.js) load in the web GUI, where it takes
+# over `conversation.chat.turnTail`.
+#
+# Requires @deepseek-ai/dsh-client-ui-deliverables to stay mounted: this
+# plugin reads that package's `deliverables` turn data, its authenticated
+# /api/changes.summary + /api/present.* routes, and its `changes-review`
+# right-sidebar tab type. Without it the panel simply renders nothing.
+#
+# Hidden surfaces (see the CSS rule in lib/client.js): the built-in changed
+# files card carries `data-changed-files`; the built-in delivery grid carries
+# `data-presented-files-row`. Both are suppressed so the panel does not appear
+# twice.
+- insert:
+    - id: delivery-tree
+      name: 'dsh-delivery-tree'

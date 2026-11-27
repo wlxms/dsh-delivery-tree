@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<title>dsh-delivery-tree · 组件验收台</title>
+<style>
+  :root {
+    --ds-font-family-code: ui-monospace, "Cascadia Code", Consolas, monospace;
+    --dsw-font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    --dsw-static-neutral-00: #fff;
+    --dsw-static-neutral-50: #fafafa;
+    --dsw-static-neutral-100: #f5f5f5;
+    --dsw-static-neutral-800: #292929;
+    --dsw-static-neutral-850: #212123;
+    --dsw-alias-bg-layer-1: #fff;
+    --dsw-alias-border-l1: #0000000a;
+    --dsw-alias-border-l2: #0000001a;
+    --dsw-alias-label-primary: #0f1115;
+    --dsw-alias-label-secondary: #61666b;
+    --dsw-alias-label-tertiary: #a6abb1;
+    --dsw-alias-interactive-bg-hover: #2631480f;
+    --dsw-alias-state-success-primary: #22c55e;
+    --dsw-alias-state-error-primary: #ec1313;
+    --dsw-alias-state-business-primary: #4176e6;
+    --dsw-alias-link: #4176e6;
+    --dsw-radius-lg: 16px;
+    --dsw-radius-sm: 8px;
+  }
+  html[data-theme="dark"] {
+    --dsw-static-neutral-50: #232324;
+    --dsw-static-neutral-100: #2c2c2e;
+    --dsw-static-neutral-800: #292929;
+    --dsw-static-neutral-850: #212123;
+    --dsw-alias-bg-layer-1: #1b1b1d;
+    --dsw-alias-border-l1: #ffffff0f;
+    --dsw-alias-border-l2: #ffffff1f;
+    --dsw-alias-label-primary: #f2f3f5;
+    --dsw-alias-label-secondary: #c3c7cc;
+    --dsw-alias-label-tertiary: #81858c;
+    --dsw-alias-interactive-bg-hover: #ffffff14;
+    --dsw-alias-state-error-primary: #f25a5a;
+    --dsw-alias-link: #7aaaff;
+  }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #f2f3f5;
+    color: var(--dsw-alias-label-primary);
+    font-family: var(--dsw-font-family);
+    padding: 24px;
+  }
+  html[data-theme="dark"] body { background: #0d0d0f; }
+  .stage { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .probe {
+    border: .5px dashed #b9bec6; border-radius: 12px; padding: 10px 14px;
+    font-size: 12px; color: #61666b; font-family: var(--ds-font-family-code);
+  }
+  /* 伪造「内置面板」：证明 CSS 的隐藏规则生效 */
+  [data-changed-files] { padding: 10px; border: 1px solid #f00; border-radius: 8px; }
+  /* 下面是被测插件在 apply() 里注入的样式之外的兜底（不应生效） */
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="probe" id="probe">harness</div>
+  <div id="builtin" data-changed-files="true">内置改动卡片（应被隐藏）</div>
+  <div id="builtin-presented"><div data-presented-files-row="true">内置交付网格（应被隐藏）</div></div>
+  <div id="root"></div>
+</div>
+
+<script src="./libs.js"></script>
+<script>
+  window.React = window.__LIBS__.require('react');
+  window.__JSX__ = window.__LIBS__.require('react/jsx-runtime');
+  window.ReactDOM = window.__LIBS__.require('react-dom');
+  const h = React.createElement;
+  const icon = (path) => (props) => h('svg', { width: props && props.size ? props.size : 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
+    h('path', { d: path, stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+  const FILE_COLORS = { tsx: '#3178c6', ts: '#3178c6', js: '#e0a526', md: '#6c7a89', json: '#8a8f98', html: '#e0603a', css: '#4b8dd8', docx: '#3a76e0', xlsx: '#2f9e5c', png: '#8b6cf0', txt: '#8a8f98' };
+  const extOf = (path) => { const name = String(path).split('/').pop(); const at = name.lastIndexOf('.'); return at <= 0 ? '' : name.slice(at + 1).toLowerCase(); };
+  const folder = (open) => (props) => h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none' },
+    h('path', {
+      d: open
+        ? 'M1.5 5.5h13l-1.6 7.4a1 1 0 0 1-1 .8H3.4a1 1 0 0 1-1-.8L1.5 5.5Zm0 0V3.1c0-.55.45-1 1-1h2.9c.24 0 .48.09.66.25l1.62 1.43c.18.16.42.25.66.25h5.12c.55 0 1 .45 1 1v.47'
+        : 'M1.5 3.1c0-.55.45-1 1-1h2.9c.24 0 .48.09.66.25l1.62 1.43c.18.16.42.25.66.25h5.12c.55 0 1 .45 1 1v7.85c0 .55-.45 1-1 1H2.5c-.55 0-1-.45-1-1V3.1Z',
+      stroke: 'currentColor', strokeWidth: 1, strokeLinejoin: 'round',
+    }));
+  window.__PRIMITIVES__ = {
+    FileTypeIcon: (props) => {
+      const size = props && props.size ? props.size : 20;
+      const color = FILE_COLORS[extOf(props.path)] || '#9aa0a8';
+      return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none' },
+        h('rect', { x: 1, y: 1.5, width: 14, height: 13, rx: 3, fill: color }),
+        h('path', { d: 'M5 5.5h6M5 8h6M5 10.5h3.6', stroke: '#fff', strokeWidth: 1.1, strokeLinecap: 'round' }));
+    },
+    IconFolderOpenRegular: folder(true),
+    IconFolderCloseRegular: folder(false),
+    IconChevronRightOutlineRegular: icon('M6 3.6 10.4 8 6 12.4'),
+    IconChevronDownOutlineRegular: icon('M3.6 6 8 10.4 12.4 6'),
+    IconChevronUpOutlineRegular: icon('M3.6 10 8 5.6 12.4 10'),
+    IconRightUpOutlineRegular: icon('M6 10 10.4 5.6M6.2 5.6h4.2v4.2'),
+  };
+  window.require = function require(id) {
+    if (id === 'react') return window.React;
+    if (id === 'react/jsx-runtime') return window.__JSX__;
+    if (id === '@deepseek-ai/dsh-client-ui-primitives') return window.__PRIMITIVES__;
+    return window.__LIBS__.require(id);
+  };
+</script><script>
+  window.__ModuleLoader__ = { load: (spec) => { window.__PLUGIN_SPEC__ = spec; } };
+</script>
+<script src="../../lib/client.js"></script>
+<script>
+  const DICT = {
+    'changes.title': '已编辑 {count} 个文件',
+    'changes.singleTitle': '已编辑 {name}',
+    'changes.binary': '二进制',
+    'changes.oversized': '过大',
+    'changes.openReview': '在侧边栏查看本轮改动',
+    'changes.viewDiff': '查看 {name} 的改动',
+    'tree.aria': '本轮改动的文件',
+    'tree.workspace': '工作区',
+    'tree.files': '{count} 个文件',
+    'tree.delivered': '交付',
+    'tree.alsoChanged': '本轮也改动过',
+    'tree.preview': '在侧边栏预览',
+    'tree.all': '全部 {count} 个文件',
+    'tree.expandAria': '展开全部 {count} 个改动文件',
+    'tree.collapse': '收起',
+    'tree.collapseAria': '收起改动文件列表',
+    'presented.previewCard': '在侧边栏预览 {name}',
+    'presented.file': '文件',
+    'presented.opening': '正在打开…',
+    'presented.opened': '已请求打开',
+    'presented.error': '打开失败，点击重试',
+    'presented.nativeUnavailable': '此 Host 没有可用的桌面应用',
+    'presented.unavailable': '此 Host 没有桌面，无法用外部应用打开。',
+    'presented.hostError': '无法读取 Host 桌面信息',
+    'presented.openNative': '用默认应用打开',
+    'presented.all': '全部 {count} 个文件',
+    'presented.collapse': '收起',
+  };
+  const t = (key, vars) => {
+    const template = DICT[key] === undefined ? key : DICT[key];
+    if (vars === undefined) return template;
+    return template.replace(/\{(\w+)\}/g, (m, name) => (vars[name] === undefined ? m : String(vars[name])));
+  };
+
+  const SUMMARY = {
+    turn: 12,
+    total: 9,
+    added: 760,
+    deleted: 26,
+    files: [
+      { path: 'packages/client/ui-deliverables/src/client/ChangedFiles.tsx', display: 'packages/client/ui-deliverables/src/client/ChangedFiles.tsx', added: 61, deleted: 23 },
+      { path: 'packages/client/ui-deliverables/src/client/FileTree.tsx', display: 'packages/client/ui-deliverables/src/client/FileTree.tsx', added: 142, deleted: 0 },
+      { path: 'packages/client/ui-deliverables/tests/tree.spec.ts', display: 'packages/client/ui-deliverables/tests/tree.spec.ts', added: 132, deleted: 0 },
+      { path: 'docs/web-styling.zh.md', display: 'docs/web-styling.zh.md', added: 6, deleted: 1 },
+      { path: 'docs/web-styling.md', display: 'docs/web-styling.md', added: 6, deleted: 1 },
+      { path: 'docs/review.docx', display: 'docs/review.docx', added: 0, deleted: 0, binary: true },
+      { path: 'package.json', display: 'package.json', added: 1, deleted: 1 },
+      { path: '交付面板目录树提案.html', display: '交付面板目录树提案.html', added: 412, deleted: 0 },
+      { path: '~/Downloads/交付面板评审.xlsx', display: '~/Downloads/交付面板评审.xlsx', added: 0, deleted: 0 },
+    ],
+  };
+
+  const PRESENTED = [
+    { path: '交付面板目录树提案.html', seq: 30, index: 0, description: '交互原型 · 单文件' },
+    { path: 'docs/review.docx', seq: 31, index: 0, description: '评审稿 · 12 页' },
+    { path: '~/Downloads/交付面板评审.xlsx', seq: 32, index: 0, description: '评审记录表' },
+  ];
+
+  window.fetch = async (url) => {
+    if (String(url).indexOf('api/changes.summary') === 0) {
+      return { ok: true, status: 200, json: async () => SUMMARY };
+    }
+    if (String(url).indexOf('api/present.host') === 0) {
+      return { ok: true, status: 200, json: async () => ({ name: 'windows', available: true, fileManager: 'explorer' }) };
+    }
+    if (String(url).indexOf('api/present.open') === 0) {
+      window.__OPENED_NATIVE__ = String(url);
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  const registered = [];
+  const ctx = {
+    locale: { register: () => () => {}, bind: () => t },
+    effect: (fn) => { fn(); return () => {}; },
+    on: () => () => {},
+    get: (name) => (name === 'sidebarRight' ? { openResource: (address, options) => { window.__REVIEW__ = { address, options }; } } : undefined),
+    slots: {
+      inject: (name, register) => register(),
+      register: (spec, component) => { registered.push({ spec, component }); return () => {}; },
+    },
+  };
+
+  const mod = window.__PLUGIN_SPEC__.factory(window.require);
+  window.__MOD__ = mod;
+  mod.apply(ctx);
+  window.__REGISTERED__ = registered;
+
+  const props = {
+    turn: { data: { get: (key) => (key === 'deliverables' ? { changes: { seq: 40 }, presented: PRESENTED } : undefined) } },
+    seq: 45,
+    sessionId: 'session-harness',
+    openFile: (path) => { window.__PREVIEWED__ = path; },
+    t,
+  };
+
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    React.createElement(registered[0].component, props),
+  );
+
+  // 断言用快照（Playwright 读取）
+  window.__STATE__ = () => ({
+    rows: [...document.querySelectorAll('.dtree-row')].map((el) => ({
+      id: el.dataset.rowId,
+      kind: el.dataset.kind,
+      depth: Number(el.dataset.depth),
+      text: el.textContent,
+      expanded: el.getAttribute('aria-expanded'),
+      tabIndex: el.tabIndex,
+    })),
+    cardHeight: document.querySelector('.dtree-card')?.offsetHeight ?? 0,
+    builtinVisible: (() => {
+      const el = document.getElementById('builtin');
+      return el !== null && el.getBoundingClientRect().height > 0;
+    })(),
+    presentedCount: document.querySelectorAll('[data-dtree-presented]').length,
+    dots: document.querySelectorAll('.dtree-dot').length,
+    chips: [...document.querySelectorAll('.dtree-chip')].map((el) => el.textContent),
+    previewed: window.__PREVIEWED__ ?? null,
+    review: window.__REVIEW__ ?? null,
+    openedNative: window.__OPENED_NATIVE__ ?? null,
+  });
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+

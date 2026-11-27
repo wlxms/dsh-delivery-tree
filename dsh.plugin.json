@@ -1,0 +1,12 @@
+{
+  "id": "local/dsh-delivery-tree",
+  "version": "0.1.0",
+  "main": "./lib/index.js",
+  "description": "DSH 收尾交付面板的目录树形态（纯 Client 半）：接管 conversation.chat.turnTail，把改动文件列表渲染成可展开的目录树（单链压缩、目录聚合、小目录默认展开、8 行预算、键盘与 ARIA tree），保留交付卡片的 60px 卡片形态并加「本轮也改动过」互指标记，同时用一条 CSS 规则隐藏内置 ui-deliverables 的平铺卡片。数据复用内置插件已注册的 /api/changes.summary、/api/present.* 与 turn data，Host 协议零改动。",
+  "engines": {
+    "dsh": ">=0.2.0"
+  },
+  "contributes": {
+    "tools": []
+  }
+}
