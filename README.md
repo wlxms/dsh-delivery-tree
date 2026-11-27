@@ -3,6 +3,8 @@
 DSH 收尾「交付面板」的目录树形态：把 **已编辑 N 个文件** 的平铺列表换成可展开的目录树，
 交付文件卡片保留 60px 卡片形态并加「本轮也改动过」互指标记。纯 Client 半插件，Host 零改动。
 
+仓库：<https://github.com/wlxms/dsh-delivery-tree> · 属于 [DSH Coding Suite](https://github.com/wlxms/dsh-coding-suite)
+
 ![浅色](test/harness/shot-light.png)
 
 ## 它改了什么
@@ -42,7 +44,13 @@ div:has(> [data-presented-files-row]){display:none!important} /* 内置交付区
 
 ## 装法
 
-包已经装进 `profiles/web`（`link:` 到本仓库 + 写进 `dsh.profile.bundles`）。手动重装等价于：
+```powershell
+# 从仓库装（公开）
+git clone https://github.com/wlxms/dsh-delivery-tree.git D:/dsh-mydsh/dsh-delivery-tree
+dsh plugin --profile web add D:/dsh-mydsh/dsh-delivery-tree
+```
+
+本机当前的装法：包已经装进 `profiles/web`（`link:` 到本仓库 + 写进 `dsh.profile.bundles`）。手动重装等价于：
 
 ```powershell
 $profile = "$env:APPDATA\dsh-desktop\harness\profiles\web"
@@ -139,6 +147,7 @@ dsh-delivery-tree/
 
 改 `lib/client.js` 后刷新 GUI 即生效（客户端模块按需加载）；若开着 `pnpm run dev:web`，client-hmr 会推送重建帧。
 本仓库没有构建步骤：`lib/client.js` 是手写的 `window.__ModuleLoader__.load({ id, factory })` 包裹，零依赖、零编译。
+
 
 
 
