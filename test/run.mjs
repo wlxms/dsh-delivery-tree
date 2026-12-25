@@ -140,6 +140,10 @@ ok(typeof mod.apply === 'function', 'exports.apply')
 ok(Array.isArray(mod.inject) && mod.inject.includes('slots'), 'exports.inject 含 slots')
 ok(typeof mod.buildForest === 'function', 'exports.buildForest')
 ok(typeof mod.DeliveryTreeTail === 'function', 'exports.DeliveryTreeTail')
+ok(typeof mod.SessionReviewTree === 'function', 'exports.SessionReviewTree')
+ok(typeof mod.sessionPendingEntries === 'function', 'exports.sessionPendingEntries')
+ok(typeof mod.countLineDiffText === 'function', 'exports.countLineDiffText')
+ok(typeof mod.renderActionIcon === 'function', 'exports.renderActionIcon')
 
 // ── ② 纯函数层 ─────────────────────────────────────────────────────────────
 console.log('\n② 纯函数层')
@@ -250,6 +254,74 @@ const presented = mod.presentedBefore(
 eq(presented.map((entry) => entry.description), ['later', undefined], '交付按路径去重、过滤收尾之后、忽略空路径')
 eq(presented.length, 2, '交付去重后数量')
 
+// dsh-turn-changes 软集成：状态映射 + 补充 shell/嵌套仓库改动
+const tcSnap = {
+  entries: [{ path: 'src/a.ts', action: 'modified', resolution: 'pending', sessionId: 's1', turn: 2 }],
+  turns: [{
+    sessionId: 's1',
+    turn: 2,
+    changes: [
+      { path: 'src/a.ts', action: 'modified', resolution: 'accepted' },
+      { path: 'shell-new.txt', action: 'created', resolution: 'pending' },
+    ],
+  }],
+}
+const resMap = mod.buildResolutionMap(tcSnap, 's1', 2)
+eq(resMap.get('src/a.ts')?.resolution, 'accepted', 'turnChanges 轮次记录覆盖全局状态')
+eq(resMap.get('shell-new.txt')?.resolution, 'pending', 'turnChanges 保留额外新增文件状态')
+
+const merged = mod.mergeSummaryWithTurnChanges(
+  { turn: 2, total: 1, added: 5, deleted: 1, files: [{ path: 'src/a.ts', display: 'src/a.ts', added: 5, deleted: 1 }] },
+  tcSnap.turns[0],
+)
+eq(merged.files.map((f) => f.path), ['src/a.ts', 'shell-new.txt'], '合并 ui-deliverables 与 turnChanges 额外文件')
+eq(merged.total, 2, '合并后总数更新')
+
+const synth = mod.mergeSummaryWithTurnChanges('missing', tcSnap.turns[0])
+eq(synth.files.map((f) => f.path), ['src/a.ts', 'shell-new.txt'], '无 ui-deliverables summary 时由 turnChanges 合成树数据')
+
+const dirBuilt = mod.buildForest([
+  file('src/a.ts', 0, 1, 0),
+  file('src/sub/b.ts', 1, 2, 0),
+  file('docs/c.md', 2, 1, 0),
+])
+const dirResMap = mod.buildResolutionMap({
+  entries: [
+    { path: 'src/a.ts', resolution: 'pending', sessionId: 's1', turn: 2 },
+    { path: 'src/sub/b.ts', resolution: 'pending', sessionId: 's1', turn: 2 },
+    { path: 'docs/c.md', resolution: 'accepted', sessionId: 's1', turn: 2 },
+  ],
+  turns: [],
+}, 's1', 2)
+const srcNode = dirBuilt.forest[0].children.find((n) => n.name === 'src')
+const docsNode = dirBuilt.forest[0].children.find((n) => n.name === 'docs')
+eq(mod.collectPendingFiles(srcNode, dirResMap).map((r) => r.path), ['src/a.ts', 'src/sub/b.ts'], '目录递归收集全部待审子文件')
+eq(mod.collectPendingFiles(docsNode, dirResMap), [], '已全部处理的目录待审列表为空')
+
+const sessionSnap = {
+  entries: [
+    { path: 'a.ts', resolution: 'pending', sessionId: 's1', turn: 2, absolutePath: '/ws1/a.ts' },
+    { path: 'a.ts', resolution: 'pending', sessionId: 's2', turn: 1, absolutePath: '/ws2/a.ts' },
+    { path: 'done.ts', resolution: 'accepted', sessionId: 's1', turn: 1, absolutePath: '/ws1/done.ts' },
+  ],
+  turns: [],
+}
+eq(mod.sessionPendingEntries(sessionSnap, 's1').map((e) => e.absolutePath), ['/ws1/a.ts'], '会话待审严格按 sessionId 与 pending 过滤')
+const resMapScoped = mod.buildResolutionMap(sessionSnap, 's1', 99)
+eq(resMapScoped.get('a.ts')?.sessionId, 's1', 'resolutionMap 不串入其他会话同名文件')
+
+eq(mod.countLineDiffText('', 'line1\nline2\n'), { added: 2, deleted: 0 }, '新建文件行数计算')
+eq(mod.countLineDiffText('a\nb\nc\n', 'a\nb2\nc\nd\n'), { added: 2, deleted: 1 }, '修改文件增删行数计算')
+eq(mod.countLineDiffText('x\ny\n', ''), { added: 0, deleted: 2 }, '删除文件行数计算')
+eq(mod.countLineDiffText('same\n', 'same\n'), { added: 0, deleted: 0 }, '相同内容无差异')
+
+const iconCreated = mod.renderActionIcon('created', (k) => k)
+const iconModified = mod.renderActionIcon('modified', (k) => k)
+const iconDeleted = mod.renderActionIcon('deleted', (k) => k)
+eq(iconCreated.props['data-action'], 'created', '新增状态图标 [+]')
+eq(iconModified.props['data-action'], 'modified', '修改状态图标 [~]')
+eq(iconDeleted.props['data-action'], 'deleted', '删除状态图标 [−]')
+
 // ── ③ 挂载层 ───────────────────────────────────────────────────────────────
 console.log('\n③ 挂载层')
 
@@ -297,21 +369,62 @@ ok(styleTags.length === 1, '样式只注入一次')
 ok(styleTags[0]?.dataset?.plugin === 'dsh-delivery-tree', '样式带 data-plugin')
 ok(styleTags[0]?.dataset?.pluginCss === 'dsh-delivery-tree/client.css', '样式带 data-plugin-css')
 
-eq(injections, ['conversation.chat.turnTail'], '只接管收尾槽')
-eq(registrations.length, 1, '注册一个条目')
+eq(injections, ['conversation.chat.turnTail', 'conversation.input.dock'], '注册轮次只读尾槽与会话审阅 dock 槽')
+eq(registrations.length, 2, '注册两个槽位条目')
 const { spec, component } = registrations[0]
 eq(spec.name, 'conversation.chat.turnTail', '条目槽位名')
 eq(spec.id, 'dsh-delivery-tree', '条目 id')
 eq(spec.locale, 'delivery-tree', '条目 locale')
+eq(spec.inject('s-tail-1'), { sessionId: 's-tail-1' }, '轮次交付面板注入 sessionId')
 ok(typeof spec.order === 'number' && spec.order < 0, '条目 order 排在默认条目之前')
 ok(typeof component === 'function', '条目组件是函数')
+
+const sessionReg = registrations[1]
+eq(sessionReg.spec.name, 'conversation.input.dock', '会话审阅槽位名')
+eq(sessionReg.spec.id, 'dsh-delivery-tree-session', '会话审阅 id')
+eq(sessionReg.spec.locale, 'delivery-tree', '会话审阅 locale')
+eq(sessionReg.spec.inject('s-42'), { sessionId: 's-42' }, '会话审阅注入 sessionId')
+ok(typeof sessionReg.component === 'function', '会话审阅组件是函数')
 
 const css = mod.CSS
 ok(css.includes('[data-changed-files]{display:none!important}'), '隐藏内置改动卡片')
 ok(css.includes('div:has(> [data-presented-files-row]){display:none!important}'), '隐藏内置交付区')
+ok(css.includes('--dsh-composer-card-max-width'), '会话审阅宽度与聊天输入框一致')
+ok(css.includes('.dtree-session-keep') && css.includes('--dsw-alias-state-success-primary'), '会话头绿色保留按钮')
+ok(css.includes('.dtree-session-undo') && css.includes('background:transparent') && css.includes('min-height:28px'), '底部栏比文件行更小且撤销为无边框次要按钮')
+ok(css.includes('.dtree-row.dtree-session-row{height:30px;padding:0 8px 0 var(--dtree-indent,10px)'), '文件行高度大于底部栏且右侧留白与左侧对称')
+ok(!css.includes('dtree-file-row::before') && css.includes('.dtree-diff-bar') && css.includes('.dtree-mode-seg') && css.includes('.dtree-guide'), '已移除左侧状态竖条，保留比例条、缩进引导线与视图切换')
+ok(css.includes('.dtree-session-head{') && css.includes('background:var(--dsw-alias-bg-layer-1)') && css.includes('body[data-ds-dark-theme] .dtree-session-panel{background:var(--dsw-static-neutral-850)}'), '标题栏浅底、文件项深底')
+ok(css.includes('.dtree-icon-btn[data-tone="keep"]:hover') && css.includes('.dtree-icon-btn[data-tone="undo"]:hover'), '行级保留/撤销图标按钮 DSH 悬停态')
+ok(!css.includes('.dtree-action-created') && !css.includes('.dtree-status-icon'), '变更面板与交付面板统一使用文件类型图标与 diff 数字')
+ok(css.includes('font-variant-numeric:tabular-nums'), '行数差异等宽数字对齐')
+ok(css.includes('body[data-ds-dark-theme] .dtree-session-keep{color:var(--dsw-static-neutral-900)}'), '深色模式下保留按钮文字高对比度')
+ok(!css.includes('.dtree-row[data-kind="file"]:hover .dtree-count{display:none}') && !css.includes('.dtree-row[data-kind="file"]:focus-visible .dtree-count{display:none}'), '悬停时不隐藏变更数字')
+ok(css.includes('.dtree-session-panel.is-open') && css.includes('interpolate-size:allow-keywords') && css.includes('prefers-reduced-motion:no-preference'), '从底向上平滑展开且尊重减少动态效果偏好')
+ok(css.includes('dialog.dtree-confirm-dialog:modal') && css.includes('overscroll-behavior:contain'), '撤销确认使用原生 modal dialog 并隔离背景滚动')
+ok(clientSource.includes('const openReview = useCallback('), 'DeliveryTreeTail 已恢复 openReview 回调')
 ok(css.includes('@container (width<=620px)'), '交付网格容器查询')
 ok(css.includes('@media (pointer:coarse)'), '触控行高')
 ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), '样式不含颜色字面量（只用 token）')
+ok(localeCalls[0].dict.zh['review.keep'] === '保留' && localeCalls[0].dict.zh['review.undo'] === '撤销', '中文文案为保留/撤销')
+ok(typeof mod.CheckpointRollbackDialog === 'function' && typeof mod.refillComposerPrompt === 'function', '导出 CheckpointRollbackDialog 与 refillComposerPrompt')
+ok(!css.includes('.dtree-rewind-btn') && css.includes('.dtree-rollback-bar') && css.includes('dialog.dtree-rollback-dialog'), '交付面板已移除回滚按钮，保留撤销回滚条与弹窗样式')
+ok(css.includes('.dtree-dock-spacer') && css.includes('[data-composer-card="true"][data-dtree-docked="true"]') && css.includes('[data-chat-flow-kind="user"] [data-message-bubble]{cursor:pointer'), 'Copilot 式搬移真实输入框至用户气泡且悬停为手型光标')
+ok(!css.includes('.dtree-dock-cancel') && !localeCalls[0].dict.zh['rollback.dockHint'].includes('Esc') && !localeCalls[0].dict.en['rollback.dockHint'].includes('Esc'), '移除取消按钮与 Esc 提示，改用点击空白处取消')
+ok(css.includes('.dtree-dialog-close') && localeCalls[0].dict.zh['rollback.keepAndStart'] === '不回滚，从这里开始' && localeCalls[0].dict.zh['rollback.revertAndStart'] === '回滚并从这里开始', '3 项弹窗选择文案与右上角关闭按钮')
+ok(css.includes('.dtree-rb-badge[data-tone="conflict"]') && css.includes('.dtree-rollback-checkbox'), '手动修改冲突徽章与无障碍复选框样式')
+ok(localeCalls[0].dict.zh['rollback.overwriteLabel'].includes('默认勾选'), '手动修改冲突默认勾选覆盖文案')
+ok(clientSource.includes('data-composer-input="true"') && clientSource.includes('selectNodeContents') && clientSource.includes('selectionchange') && !clientSource.includes('execCommand("selectAll"'), 'prompt 回填仅作用于 Lexical 输入框选区并替换旧文本')
+ok(typeof mod.createTurnChangesUiService === 'function' && !clientSource.includes('__DSH_VSCODE_BRIDGE__'), '渲染层内置 turnChangesUi 且与 vscode-bridge 解耦')
+const defaultOpened = []
+const defaultSvc = mod.createTurnChangesUiService({
+  get: (name) => name === 'sidebarRight' ? { openResource: (addr, opts) => defaultOpened.push({ addr, opts }) } : undefined,
+})
+ok(defaultSvc.openDiff({ path: 'src/a.ts', sessionId: 's1', turn: 2, seq: 9, index: 1 }) === true && defaultOpened[0]?.addr.startsWith('dsh-resource://changes-review/session/s1/9/2'), '默认 diff 回调打开 DSH 右侧栏代码 diff')
+const customOpened = []
+defaultSvc.setDiffOpener({ openDiff: (req) => customOpened.push(req) })
+defaultSvc.openDiff({ path: 'src/b.ts', sessionId: 's1', turn: 2 })
+eq(customOpened, [{ path: 'src/b.ts', sessionId: 's1', turn: 2 }], '宿主可通过 setDiffOpener 覆写 diff 回调')
 
 // ── 汇总 ───────────────────────────────────────────────────────────────────
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  ${passed} passed, ${failed} failed`)
